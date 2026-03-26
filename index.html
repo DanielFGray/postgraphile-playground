@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>graphile-lite</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #1a1a2e; color: #e0e0e0; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    // Polyfills that must run before ANY module imports
+    if (!globalThis.global) globalThis.global = globalThis;
+    if (!globalThis.Buffer) {
+      globalThis.Buffer = {
+        from: function(input, encoding) {
+          if (encoding === 'base64') return { toString: function() { return atob(input); } };
+          return { toString: function(enc) { return enc === 'base64' ? btoa(input) : input; } };
+        },
+        isBuffer: function() { return false; },
+      };
+    }
+    if (!globalThis.process || !globalThis.process.hrtime) {
+      globalThis.process = Object.assign(globalThis.process || {}, {
+        env: (globalThis.process && globalThis.process.env) || {},
+        cwd: function() { return "/"; },
+        hrtime: Object.assign(function() { return [0, 0]; }, {
+          bigint: function() { return BigInt(Math.round(performance.now() * 1e6)); }
+        }),
+      });
+    }
+  </script>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>
