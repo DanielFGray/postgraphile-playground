@@ -7,6 +7,14 @@
 
 const PORT = Number(process.env.PORT ?? 3000);
 
+// PGlite needs SharedArrayBuffer, which needs a cross-origin isolated page. An isolated
+// page only accepts worker scripts that carry the same headers, so every static
+// response gets them, not just index.html.
+const ISOLATION_HEADERS = {
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "require-corp",
+};
+
 Bun.serve({
   port: PORT,
   async fetch(req) {
@@ -54,22 +62,11 @@ Bun.serve({
 
     const file = Bun.file(filePath);
     if (await file.exists()) {
-      const headers: Record<string, string> = {};
-      // Required for PGlite WASM (SharedArrayBuffer)
-      if (filePath === "dist/index.html") {
-        headers["Cross-Origin-Opener-Policy"] = "same-origin";
-        headers["Cross-Origin-Embedder-Policy"] = "require-corp";
-      }
-      return new Response(file, { headers });
+      return new Response(file, { headers: ISOLATION_HEADERS });
     }
 
     // SPA fallback
-    return new Response(Bun.file("dist/index.html"), {
-      headers: {
-        "Cross-Origin-Opener-Policy": "same-origin",
-        "Cross-Origin-Embedder-Policy": "require-corp",
-      },
-    });
+    return new Response(Bun.file("dist/index.html"), { headers: ISOLATION_HEADERS });
   },
 });
 
