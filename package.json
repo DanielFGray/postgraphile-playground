@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@dataplan/pg": "^1.3.0",
-    "@electric-sql/pglite": "^0.4.6",
+    "@electric-sql/pglite": "^0.6.3",
     "@graphile/lru": "^5.0.2",
     "@graphiql/react": "^0.39.1",
     "buffer": "^6.0.3",
