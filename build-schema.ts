@@ -8,9 +8,8 @@
  */
 
 import { PGlite } from "@electric-sql/pglite";
-import { Pool } from "@middle-management/pglite-pg-adapter";
 import { makeSchema } from "postgraphile";
-import { makePgService } from "postgraphile/adaptors/pg";
+import { makePgService } from "./src/pgliteAdapter";
 import { exportSchemaAsString } from "graphile-export";
 import { writeFileSync } from "fs";
 import { printSchema } from "graphql";
@@ -34,15 +33,12 @@ async function main() {
     );
   `);
 
-  const pool = new Pool({ pglite: db });
+  const pgService = makePgService({ pglite: db, schemas: ["public"] });
 
   const preset = {
     extends: [(await import("postgraphile/presets/amber")).default],
     pgServices: [
-      makePgService({
-        pool,
-        schemas: ["public"],
-      }),
+      pgService,
     ],
   };
 
@@ -66,7 +62,7 @@ async function main() {
   writeFileSync("schema.graphql", printSchema(schema));
   console.log("Wrote schema.graphql");
 
-  await pool.end();
+  await pgService.release();
   await db.close();
 }
 

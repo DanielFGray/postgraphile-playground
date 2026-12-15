@@ -4,7 +4,8 @@
  */
 
 import { PGlite } from "@electric-sql/pglite";
-import { makePgService } from "dataplan-pglite";
+import { getWithPgClientFromPgService } from "@dataplan/pg";
+import { makePgService } from "./pgliteAdapter";
 import { makeSchema } from "postgraphile";
 import { grafast } from "postgraphile/grafast";
 import _amber from "postgraphile/presets/amber";
@@ -23,14 +24,15 @@ export interface Engine {
   destroy(): Promise<void>;
 }
 
-async function buildSchema(db: PGlite, customPreset?: any): Promise<{ schema: GraphQLSchema; resolvedPreset: any }> {
+async function buildSchema(
+  pgService: ReturnType<typeof makePgService>,
+  customPreset?: any,
+): Promise<{ schema: GraphQLSchema; resolvedPreset: any }> {
   const presets = [amber];
   if (customPreset) presets.push(customPreset);
   return makeSchema({
     extends: presets,
-    pgServices: [
-      makePgService({ pglite: db, schemas: ["public"] }),
-    ],
+    pgServices: [pgService],
   });
 }
 
@@ -40,12 +42,14 @@ export async function createEngine(initialSql: string): Promise<Engine> {
   // Apply initial migrations
   await db.exec(initialSql);
 
+  // One service per engine: it owns the runtime that serialises Graphile sessions on this PGlite.
+  const pgService = makePgService({ pglite: db, schemas: ["public"] });
+
   // Build the schema
-  const { schema, resolvedPreset } = await buildSchema(db);
+  const { schema, resolvedPreset } = await buildSchema(pgService);
 
   // Get a withPgClient for query execution
-  const { adaptor } = await import("dataplan-pglite");
-  const withPgClient = adaptor.createWithPgClient({ pglite: db });
+  const withPgClient = await getWithPgClientFromPgService(pgService);
 
   async function rebuild(sql: string, customPreset?: any) {
     // Drop all user tables
@@ -58,7 +62,7 @@ export async function createEngine(initialSql: string): Promise<Engine> {
 
     try {
       await db.exec(sql);
-      const result = await buildSchema(db, customPreset);
+      const result = await buildSchema(pgService, customPreset);
       engine.schema = result.schema;
       engine.resolvedPreset = result.resolvedPreset;
       return { schema: result.schema };
@@ -93,6 +97,7 @@ export async function createEngine(initialSql: string): Promise<Engine> {
   }
 
   async function destroy() {
+    await pgService.release();
     await db.close();
   }
 

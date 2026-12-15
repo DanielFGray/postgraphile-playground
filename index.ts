@@ -7,10 +7,9 @@
  */
 
 import { PGlite } from "@electric-sql/pglite";
-import { Pool } from "@middle-management/pglite-pg-adapter";
 import { makeSchema } from "postgraphile";
 import { grafast } from "postgraphile/grafast";
-import { makePgService } from "postgraphile/adaptors/pg";
+import { makePgService } from "./src/pgliteAdapter";
 
 async function main() {
   console.log("--- Step 1: Boot PGlite + seed data ---");
@@ -47,17 +46,13 @@ async function main() {
 
   console.log("\n--- Step 2: Build GraphQL schema via PostGraphile ---");
 
-  // Wrap PGlite with pg-compatible Pool
-  const pool = new Pool({ pglite: db });
+  const pgService = makePgService({ pglite: db, schemas: ["public"] });
 
   try {
     const { schema, resolvedPreset } = await makeSchema({
       extends: [(await import("postgraphile/presets/amber")).default],
       pgServices: [
-        makePgService({
-          pool,
-          schemas: ["public"],
-        }),
+        pgService,
       ],
     });
 
@@ -117,7 +112,7 @@ async function main() {
     console.error("Failed:", err);
   }
 
-  await pool.end();
+  await pgService.release();
   await db.close();
 }
 
