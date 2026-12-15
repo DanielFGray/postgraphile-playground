@@ -1,15 +1,13 @@
-import _dataplanPg from "@dataplan/pg";
-const { PgDeleteSingleStep, PgExecutor, TYPES, assertPgClassSingleStep, makeRegistry, pgDeleteSingle, pgInsertSingle, pgSelectFromRecord, pgUpdateSingle, recordCodec, sqlValueWithCodec } = _dataplanPg;
-import _grafast from "grafast";
-const { ConnectionStep, EdgeStep, ObjectStep, __ValueStep, access, assertStep, bakedInputRuntime, connection, constant, context, createObjectAndApplyChildren, first, get: get2, inhibitOnNull, inspect, lambda, list, makeDecodeNodeId, markSyncAndSafe, object, rootValue, specFromNodeId } = _grafast;
+import { PgDeleteSingleStep, PgExecutor, TYPES, assertPgClassSingleStep, makeRegistry, pgDeleteSingle, pgInsertSingle, pgSelectFromRecord, pgUpdateSingle, recordCodec, sqlValueWithCodec } from "@dataplan/pg";
+import { ConnectionStep, EdgeStep, ObjectStep, __ValueStep, access, assertStep, bakedInputRuntime, connection, constant, context, createObjectAndApplyChildren, first, get as get2, inhibitOnNull, inspect, lambda, list, makeDecodeNodeId, markSyncAndSafe, object, specFromNodeId } from "grafast";
 import { GraphQLBoolean, GraphQLEnumType, GraphQLError, GraphQLID, GraphQLInputObjectType, GraphQLInt, GraphQLInterfaceType, GraphQLList, GraphQLNonNull, GraphQLObjectType, GraphQLScalarType, GraphQLSchema, GraphQLString, Kind, specifiedDirectives } from "graphql";
-import _pgSql2 from "pg-sql2";
-const { sql } = _pgSql2;
+import { sql } from "pg-sql2";
+const EMPTY_OBJECT = Object.freeze({});
 const Query_query_extensions = {
   __proto__: null,
   grafast: {
     plan() {
-      return rootValue();
+      return constant(EMPTY_OBJECT);
     }
   }
 };
@@ -22,6 +20,7 @@ const rawNodeIdCodec = {
     return typeof value === "string" ? value : null;
   })
 };
+const EMPTY_OBJECT2 = Object.freeze({});
 const nodeIdHandler_Query = {
   typeName: "Query",
   codec: rawNodeIdCodec,
@@ -35,7 +34,7 @@ const nodeIdHandler_Query = {
     return "irrelevant";
   },
   get() {
-    return rootValue();
+    return constant(EMPTY_OBJECT2);
   },
   plan() {
     return constant`query`;
@@ -290,9 +289,9 @@ const registry = makeRegistry({
     __proto__: null,
     int4: TYPES.int,
     text: TYPES.text,
+    timestamptz: TYPES.timestamptz,
     author: authorCodec,
-    post: postCodec,
-    timestamptz: TYPES.timestamptz
+    post: postCodec
   },
   pgResources: {
     __proto__: null,
@@ -1275,8 +1274,9 @@ const CreateAuthorPayload_author_extensions = {
     plan: planCreatePayloadResult
   }
 };
+const EMPTY_OBJECT3 = Object.freeze({});
 function queryPlan() {
-  return rootValue();
+  return constant(EMPTY_OBJECT3);
 }
 const CreateAuthorPayload_query_extensions = {
   __proto__: null,
