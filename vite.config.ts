@@ -29,6 +29,8 @@ export default defineConfig({
       // Polyfills still needed by grafast/postgraphile internals
       { find: /^util$/, replacement: shim("./node_modules/util/util.js") },
       { find: /^crypto$/, replacement: shim("./src/shims/crypto.ts") },
+      // jsonwebtoken -> jws subclasses Node's Stream at import time.
+      { find: /^stream$/, replacement: shim("./src/shims/stream.cjs") },
       {
         find: /^events$/,
         replacement: shim("./node_modules/events/events.js"),
@@ -40,6 +42,8 @@ export default defineConfig({
       "@electric-sql/pglite",
       "graphql",
       "graphql-language-service",
+      // CommonJS; imported by monaco-graphql's worker, which Vite does not pre-bundle on its own.
+      "picomatch-browser",
       "grafast",
       "grafast/mermaid",
       // "@dataplan/pg",
