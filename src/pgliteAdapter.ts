@@ -8,6 +8,10 @@
  *
  * Session logic is Effect code (`PgliteDatabase`). Graphile's contracts are
  * Promise-based, so the Promise bridge sits at the bottom of this file.
+ *
+ * @entrypoint This module hosts Graphile's Promise callbacks. Effects run here
+ * only with the context captured from the enclosing Effect, or on the runtime
+ * that `makePgService` builds.
  */
 
 import type { PgClient, PgClientQuery, PgClientResult, MakePgServiceOptions, PgAdaptor, WithPgClient } from "@dataplan/pg";
@@ -67,6 +71,47 @@ type PgNotices = NonNullable<PgClientResult<never>["notices"]>;
 export class PgliteDatabase extends Context.Service<PgliteDatabase>()("graphile-lite/pgliteAdapter/PgliteDatabase", {
   make: (db: PGlite) =>
     Effect.sync(() => {
+      /**
+       * One client per transaction level. Postgres runs one statement at a time per
+       * connection, so the semaphore queues the client's queries; `withTransaction`
+       * holds it for the whole savepoint, so outer queries wait for it to finish.
+       */
+      const makeClient = Effect.fnUntraced(function* (tx: Transaction, level: number): Effect.fn.Return<PgliteClient> {
+        const lock = yield* Semaphore.make(1);
+        const run = Effect.runPromiseWith(yield* Effect.context<never>());
+
+        const client: PgliteClient = {
+          rawClient: tx,
+          query: <TData>(opts: PgClientQuery) =>
+            run(lock.withPermits(1)(runQuery<TData>(tx, opts)).pipe(failWithOriginalError)),
+          withTransaction: <T>(callback: (client: PgliteClient) => Promise<T>) =>
+            run(
+              lock
+                .withPermits(1)(
+                  Effect.gen(function* () {
+                    const savepoint = `graphile_tx${level}`;
+                    yield* execute(tx, `savepoint ${savepoint}`);
+                    const inner = yield* makeClient(tx, level + 1);
+                    return yield* Effect.tryPromise({
+                      try: () => callback(inner),
+                      catch: (cause) => new PgliteError({ cause }),
+                    }).pipe(
+                      Effect.onExit((exit) =>
+                        Exit.isSuccess(exit)
+                          ? execute(tx, `release savepoint ${savepoint}`)
+                          : execute(tx, `rollback to savepoint ${savepoint}`).pipe(
+                              Effect.andThen(execute(tx, `release savepoint ${savepoint}`)),
+                            ),
+                      ),
+                    );
+                  }),
+                )
+                .pipe(failWithOriginalError),
+            ),
+        };
+        return client;
+      });
+
       const withPgClient = Effect.fnUntraced(function* <T>(
         pgSettings: PgSettings,
         callback: (client: PgliteClient) => T | PromiseLike<T>,
@@ -96,47 +141,6 @@ export class PgliteDatabase extends Context.Service<PgliteDatabase>()("graphile-
   /** Parameterised by the PGlite instance, so it is a `layer<Variant>`, not a plain `layer`. */
   static readonly layerFrom = (db: PGlite) => Layer.effect(this, this.make(db));
 }
-
-/**
- * One client per transaction level. Postgres runs one statement at a time per
- * connection, so the semaphore queues the client's queries; `withTransaction`
- * holds it for the whole savepoint, so outer queries wait for it to finish.
- */
-const makeClient = Effect.fnUntraced(function* (tx: Transaction, level: number) {
-  const lock = yield* Semaphore.make(1);
-  const run = Effect.runPromiseWith(yield* Effect.context<never>());
-
-  const client: PgliteClient = {
-    rawClient: tx,
-    query: <TData>(opts: PgClientQuery) =>
-      run(lock.withPermits(1)(runQuery<TData>(tx, opts)).pipe(failWithOriginalError)),
-    withTransaction: <T>(callback: (client: PgliteClient) => Promise<T>) =>
-      run(
-        lock
-          .withPermits(1)(
-            Effect.gen(function* () {
-              const savepoint = `graphile_tx${level}`;
-              yield* execute(tx, `savepoint ${savepoint}`);
-              const inner = yield* makeClient(tx, level + 1);
-              return yield* Effect.tryPromise({
-                try: () => callback(inner),
-                catch: (cause) => new PgliteError({ cause }),
-              }).pipe(
-                Effect.onExit((exit) =>
-                  Exit.isSuccess(exit)
-                    ? execute(tx, `release savepoint ${savepoint}`)
-                    : execute(tx, `rollback to savepoint ${savepoint}`).pipe(
-                        Effect.andThen(execute(tx, `release savepoint ${savepoint}`)),
-                      ),
-                ),
-              );
-            }),
-          )
-          .pipe(failWithOriginalError),
-      ),
-  };
-  return client;
-});
 
 const runQuery = <TData>(tx: Transaction, { text, values, arrayMode }: PgClientQuery) =>
   Effect.suspend(() => {

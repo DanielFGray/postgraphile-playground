@@ -1,4 +1,5 @@
 import { getWithPgClientFromPgService } from "@dataplan/pg";
+import type { PgClientQuery } from "@dataplan/pg";
 import type { WithPgClient } from "@dataplan/pg";
 import { PGlite } from "@electric-sql/pglite";
 import { assert, describe, layer } from "@effect/vitest";
@@ -11,40 +12,34 @@ class SessionFailure extends Schema.TaggedError<SessionFailure>()("SessionFailur
 }) {}
 
 /** A PGlite plus the Promise-facing `withPgClient` that Graphile receives, built through `makePgService`. */
-class TestDb extends Context.Service<TestDb, {
-  readonly db: PGlite;
-  session<T>(
-    pgSettings: Record<string, string | undefined> | null,
-    callback: (client: PgliteClient) => Promise<T>,
-  ): Effect.Effect<T, SessionFailure>;
-}>()("graphile-lite/pgliteAdapter.test/TestDb") {
-  static readonly layer = Layer.effect(
-    TestDb,
-    Effect.gen(function* () {
-      const db = yield* Effect.acquireRelease(
-        Effect.promise(() => PGlite.create()),
-        (db) => Effect.promise(() => db.close()),
-      );
-      const service = yield* Effect.acquireRelease(
-        Effect.sync(() => makePgService({ pglite: db })),
-        (service) => Effect.promise(() => service.release()),
-      );
-      const withPgClient: WithPgClient<PgliteClient> = yield* Effect.promise(async () =>
-        getWithPgClientFromPgService(service),
-      );
-      return TestDb.of({
-        db,
-        session: (pgSettings, callback) =>
-          Effect.tryPromise({
-            try: () => withPgClient(pgSettings, callback),
-            catch: (cause) => new SessionFailure({ cause }),
-          }),
+class TestDb extends Context.Service<TestDb>()("graphile-lite/pgliteAdapter.test/TestDb", {
+  make: Effect.gen(function* () {
+    const db = yield* Effect.acquireRelease(
+      Effect.promise(() => PGlite.create()),
+      (db) => Effect.promise(() => db.close()),
+    );
+    const service = yield* Effect.acquireRelease(
+      Effect.sync(() => makePgService({ pglite: db })),
+      (service) => Effect.promise(() => service.release()),
+    );
+    const withPgClient: WithPgClient<PgliteClient> = yield* Effect.promise(async () =>
+      getWithPgClientFromPgService(service),
+    );
+    const session = <T>(
+      pgSettings: Record<string, string | undefined> | null,
+      callback: (client: PgliteClient) => Promise<T>,
+    ) =>
+      Effect.tryPromise({
+        try: () => withPgClient(pgSettings, callback),
+        catch: (cause) => new SessionFailure({ cause }),
       });
-    }),
-  );
+    return { db, session };
+  }),
+}) {
+  static readonly layer = Layer.effect(this, this.make);
 }
 
-const sql = (text: string, values?: unknown[]) => ({ text, values });
+const sql = (text: string, values?: PgClientQuery["values"]): PgClientQuery => ({ text, values });
 
 // One PGlite for the suite; every test works on its own table.
 layer(TestDb.layer)("pgliteAdapter", (it) => {
