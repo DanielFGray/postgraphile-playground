@@ -21,12 +21,12 @@ Default to using Bun instead of Node.js.
 
 ## Testing
 
-Use `bun test` to run tests.
+Use `bun run test` to run tests. It runs vitest, because the tests use `@effect/vitest` so that a suite can share Effect layers. `bun test` cannot run them.
 
 ```ts#index.test.ts
-import { test, expect } from "bun:test";
+import { it, expect } from "@effect/vitest";
 
-test("hello world", () => {
+it("hello world", () => {
   expect(1).toBe(1);
 });
 ```
