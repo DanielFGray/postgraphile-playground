@@ -6,6 +6,8 @@
     "module": "Preserve",
     "moduleDetection": "force",
     "jsx": "react-jsx",
+    // TS 7 no longer auto-includes @types/*; list the ambient types the app uses.
+    "types": ["bun", "vite/client"],
     "allowJs": true,
 
     // Bundler mode
