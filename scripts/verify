@@ -1,0 +1,8 @@
+#!/bin/bash
+# What "checked" means here: `ops signoff` runs this on an exported tree, which has no .git and no
+# node_modules. It installs from the lockfile, then runs the type check and the test suite.
+set -euo pipefail
+
+bun install --frozen-lockfile --ignore-scripts
+bun run typecheck
+bun run test
