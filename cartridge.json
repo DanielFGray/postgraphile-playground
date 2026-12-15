@@ -2,9 +2,7 @@
   "apiVersion": "roamancer/v2",
   "name": "graphiql",
   "site": {
-    "host": {
-      "site": "graphiql"
-    },
+    "host": "graphiql.danielfgray.com",
     "build": {
       "image": "docker.io/oven/bun:1",
       "command": "bun install --frozen-lockfile --ignore-scripts && bun node_modules/vite/bin/vite.js build",
